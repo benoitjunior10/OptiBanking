@@ -1,0 +1,27 @@
+# Environnement virtuel Python
+venv/
+.venv/
+env/
+.env/
+
+### Fichiers de Compilation Python ###
+__pycache__/
+*.pyc
+*.$py.class
+# Dossiers créés par Flask/Alembic
+alembic/versions/
+alembic.ini
+.vscode/
+
+### Fichiers de Base de Données ###
+app.db
+*.sqlite
+*.sqlite3
+
+### Fichiers Journaux et Temporaires ###
+*.log
+*.tmp
+.DS_Store
+
+# Fichiers de configuration spécifiques à l'environnement
+.flaskenv
