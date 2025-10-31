@@ -60,26 +60,27 @@ def get_all_requests():
 @admin_bp.route('/requests/<int:id>', methods=['PATCH'])
 @admin_required
 def process_request(id):
-    """Traite (approuve ou rejette) une demande."""
+    """Traite (approuve, rejette ou complète) une demande."""
     data = request.get_json()
-    new_status = data.get('status') # 'approved' or 'rejected'
+    new_status = data.get('status') # 'approved', 'rejected' ou 'completed'
     
-    if new_status not in ['approved', 'rejected']:
-        return jsonify({"errors": ["Statut invalide. Doit être 'approved' or 'rejected'."]}), 400
+    if new_status not in ['approved', 'rejected', 'completed']: # Ajout de 'completed'
+        return jsonify({"errors": ["Statut invalide. Doit être 'approved', 'rejected' ou 'completed'."]}), 400
 
     req = WithdrawalRequest.query.get(id)
     if not req:
         return jsonify({"errors": ["Demande non trouvée"]}), 404
         
-    if req.status != 'pending':
-        return jsonify({"errors": ["Cette demande a déjà été traitée."]}), 400
-        
-    account = req.account
-    
+    # --- Traitement PENDING -> (Approved/Rejected) ---
     if new_status == 'approved':
+        if req.status != 'pending':
+            return jsonify({"errors": ["Seules les demandes 'en attente' peuvent être approuvées."]}), 400
+            
+        account = req.account
         # Vérifier les fonds AVANT d'approuver
         if account.balance < req.amount:
             req.status = 'rejected' # Rejeter automatiquement si fonds insuffisants
+            req.rejection_reason = "Fonds insuffisants lors de la tentative d'approbation."
             db.session.commit()
             return jsonify({"errors": ["Fonds insuffisants. Demande rejetée."]}), 400
         
@@ -91,7 +92,7 @@ def process_request(id):
             req.status = 'approved'
             req.processed_time = datetime.datetime.utcnow()
             
-            # 3. Générer le code de retrait (la nouveauté)
+            # 3. Générer le code de retrait
             req.generate_pickup_code()
             
             db.session.commit()
@@ -104,6 +105,9 @@ def process_request(id):
             return jsonify({"errors": [f"Erreur lors de la transaction: {str(e)}"]}), 500
             
     elif new_status == 'rejected':
+        if req.status != 'pending':
+            return jsonify({"errors": ["Seules les demandes 'en attente' peuvent être rejetées."]}), 400
+            
         rejection_reason = data.get('rejection_reason')
         if not rejection_reason or len(rejection_reason.strip()) < 5:
             return jsonify({"errors": ["Une raison d'au moins 5 caractères est requise pour rejeter une demande."]}), 400
@@ -113,6 +117,23 @@ def process_request(id):
         req.processed_time = datetime.datetime.utcnow()
         db.session.commit()
         return jsonify(req.to_dict(include_user=True)), 200
+
+    # --- NOUVEAU: Traitement APPROVED -> (Completed) ---
+    elif new_status == 'completed':
+        if req.status != 'approved':
+            return jsonify({"errors": ["Seules les demandes 'approuvées' peuvent être complétées."]}), 400
+        
+        try:
+            req.status = 'completed'
+            req.processed_time = datetime.datetime.utcnow() # Mettre à jour l'heure de traitement final
+            db.session.commit()
+            return jsonify(req.to_dict(include_user=True)), 200
+        except Exception as e:
+            db.session.rollback()
+            return jsonify({"errors": [f"Erreur lors de la complétion: {str(e)}"]}), 500
+            
+    # Fallback au cas où
+    return jsonify({"errors": ["Logique de traitement invalide."]}), 400
 
 
 @admin_bp.route('/banks', methods=['POST'])

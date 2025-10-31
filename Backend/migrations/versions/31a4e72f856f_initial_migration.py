@@ -1,8 +1,8 @@
-"""Initial database setup
+"""Initial migration
 
-Revision ID: 0bd0dfa12861
+Revision ID: 31a4e72f856f
 Revises: 
-Create Date: 2025-10-22 14:21:49.137000
+Create Date: 2025-10-30 11:24:29.684086
 
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision = '0bd0dfa12861'
+revision = '31a4e72f856f'
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -67,6 +67,7 @@ def upgrade():
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('request_time', sa.DateTime(), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=True),
     sa.Column('processed_time', sa.DateTime(), nullable=True),
+    sa.Column('rejection_reason', sa.String(length=255), nullable=True),
     sa.Column('pickup_code', sa.String(length=10), nullable=True),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('account_id', sa.Integer(), nullable=False),

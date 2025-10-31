@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 
 function AdminDashboard() {
     const [pendingRequests, setPendingRequests] = useState([]);
+    const [approvedRequests, setApprovedRequests] = useState([]); // NOUVEAU
     const [users, setUsers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
     const [errors, setErrors] = useState(null);
@@ -23,13 +24,15 @@ function AdminDashboard() {
         setIsLoading(true);
         setErrors(null);
         
-        const reqsPromise = fetch('/api/admin/requests?status=pending').then(r => r.ok ? r.json() : Promise.reject(r));
+        const pendingReqsPromise = fetch('/api/admin/requests?status=pending').then(r => r.ok ? r.json() : Promise.reject(r));
+        const approvedReqsPromise = fetch('/api/admin/requests?status=approved').then(r => r.ok ? r.json() : Promise.reject(r)); // NOUVEAU
         const usersPromise = fetch('/api/admin/users').then(r => r.ok ? r.json() : Promise.reject(r));
         const banksPromise = fetch('/api/banks').then(r => r.ok ? r.json() : Promise.reject(r));
             
-        Promise.all([reqsPromise, usersPromise, banksPromise])
-            .then(([reqsData, usersData, banksData]) => {
-                setPendingRequests(reqsData);
+        Promise.all([pendingReqsPromise, approvedReqsPromise, usersPromise, banksPromise]) // Modifié
+            .then(([pendingData, approvedData, usersData, banksData]) => { // Modifié
+                setPendingRequests(pendingData);
+                setApprovedRequests(approvedData); // NOUVEAU
                 setUsers(usersData);
                 
                 setBanks(banksData);
@@ -63,6 +66,7 @@ function AdminDashboard() {
         })
         .then(r => {
             if (r.ok) {
+                // Retirer de la liste 'Pending'
                 setPendingRequests(prevReqs => prevReqs.filter(req => req.id !== id));
             } else {
                 r.json().then(err => alert(`Erreur: ${err.errors[0]}`));
@@ -70,6 +74,29 @@ function AdminDashboard() {
         })
         .catch(err => alert("Erreur réseau."));
     };
+
+    // NOUVELLE FONCTION
+    const handleMarkAsCompleted = (id) => {
+        if (!window.confirm("Confirmez-vous que le client a bien retiré les fonds ?")) {
+            return;
+        }
+
+        fetch(`/api/admin/requests/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'completed' })
+        })
+        .then(r => {
+            if (r.ok) {
+                // Retirer de la liste 'Approuvées'
+                setApprovedRequests(prevReqs => prevReqs.filter(req => req.id !== id));
+            } else {
+                r.json().then(err => alert(`Erreur: ${err.errors[0]}`));
+            }
+        })
+        .catch(err => alert("Erreur réseau."));
+    };
+
 
     const handleAddBank = (e) => {
         e.preventDefault();
@@ -163,6 +190,32 @@ function AdminDashboard() {
                             ))}
                         </div>
                     )}
+
+                    {/*DEMANDES APPROUVEES */}
+                    <h2 style={{marginTop: '2rem'}}>Demandes Approuvées (En attente de retrait)</h2>
+                    {approvedRequests.length === 0 ? (
+                        <p>Aucune demande approuvée en attente de retrait.</p>
+                    ) : (
+                        <div className="admin-requests-grid">
+                            {approvedRequests.map(req => (
+                                <div key={req.id} className="admin-request-card">
+                                    <h4>Retrait pour {req.user.full_name}</h4>
+                                    <p><strong>Code de Retrait: <span className="table-cell-pickup-code">{req.pickup_code}</span></strong></p>
+                                    <p><strong>Montant: {req.amount.toFixed(2)} Gdes</strong></p>
+                                    <p>Compte: {req.account_number} ({req.bank_name})</p>
+                                    <p>Approuvé le: {new Date(req.request_time).toLocaleString()}</p>
+                                    <div className="admin-actions">
+                                        <button 
+                                            className="button-approve" // Style vert
+                                            onClick={() => handleMarkAsCompleted(req.id)}
+                                        >
+                                            Marquer comme Complétée
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     
                     <h2 style={{marginTop: '2rem'}}>Liste des Clients</h2>
                     <div className="user-list">
@@ -175,7 +228,7 @@ function AdminDashboard() {
                     </div>
                 </div>
 
-                {/* Colonne Latérale (Formulaires) */}
+                {/* Colonne Laterale (Formulaires) */}
                 <div className="admin-sidebar-column">
                     
                     <div className="form-container">
